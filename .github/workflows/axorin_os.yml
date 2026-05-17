@@ -1,0 +1,66 @@
+name: "Fábrica de Axorin: Especialista en Android OS"
+
+on:
+  workflow_dispatch: # Te permite encender la fábrica con un botón desde la web de GitHub
+
+# Damos permisos explícitos a la máquina para que pueda crear y subir el Release con el modelo listo
+permissions:
+  contents: write
+
+jobs:
+  fusionar_cerebros:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 1. Clonar el repositorio
+        uses: actions/checkout@v4
+
+      - name: 2. Configurar Python en la máquina virtual
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: 3. Instalar Mergekit y herramientas de compresión
+        run: |
+          pip install git+https://github.com/arcee-ai/mergekit.git
+          pip install huggingface_hub gguf
+
+      - name: 4. Crear el Plano de Fusión (config.yml)
+        run: |
+          cat << 'EOF' > config.yml
+          models:
+            - model: Qwen/Qwen2.5-Coder-3B-Instruct
+              parameters:
+                weight: 0.45
+            - model: stabilityai/stable-code-instruct-3b
+              parameters:
+                weight: 0.35
+            - model: Qwen/Qwen2.5-3B-Instruct
+              parameters:
+                weight: 0.20
+          merge_method: linear
+          dtype: float16
+          base_model: Qwen/Qwen2.5-3B-Instruct
+          EOF
+
+      - name: 5. Ejecutar la fusión matemática de los modelos
+        run: |
+          mergekit-yaml config.yml ./axorin_fusionado --allow-crimes --lazy-unpickle
+
+      - name: 6. Instalar el convertidor oficial de Llama.cpp
+        run: |
+          pip install llama-cpp-converter
+
+      - name: 7. Convertir y comprimir a GGUF (Cuantización Q4_K_M)
+        run: |
+          # Usamos el comando moderno del ecosistema llama.cpp para generar el GGUF de una vez
+          llama-gguf-convert ./axorin_fusionado --outfile axorin_os_puro.gguf --outtype q4_k_m
+
+      - name: 8. Crear Release y subir a tu GitHub automáticamente
+        uses: softprops/action-gh-release@v2
+        with:
+          files: axorin_os_puro.gguf
+          tag_name: "axorin-os-v1.0"
+          name: "Axorin Arquitecto de Android"
+          body: "Modelo híbrido de 3B optimizado para bajo nivel, desarrollo de kernels y arquitectura AOSP para Aethravox Studios."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
